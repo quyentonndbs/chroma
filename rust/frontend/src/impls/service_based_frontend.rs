@@ -35,7 +35,7 @@ use chroma_types::{
     DeleteCollectionRecordsResponse, DeleteCollectionRequest, DeleteCollectionResponse,
     DeleteDatabaseError, DeleteDatabaseRequest, DeleteDatabaseResponse, DetachFunctionError,
     DetachFunctionRequest, DetachFunctionResponse, ExecutorError, ForkCollectionError,
-    ForkCollectionRequest, ForkCollectionResponse, GetCollectionByCrnError,
+    ForkCollectionRequest, ForkCollectionResponse, FtsAlgorithm, GetCollectionByCrnError,
     GetCollectionByCrnRequest, GetCollectionByCrnResponse, GetCollectionByIdError,
     GetCollectionByIdRequest, GetCollectionByIdResponse, GetCollectionError, GetCollectionRequest,
     GetCollectionResponse, GetCollectionsError, GetDatabaseError, GetDatabaseRequest,
@@ -86,6 +86,7 @@ pub struct ServiceBasedFrontend {
     min_records_for_invocation: u64,
     tenants_with_quantization_enabled: Vec<String>,
     tenants_with_maxscore_enabled: Vec<String>,
+    tenants_with_token_bitmap_fts_enabled: Vec<String>,
     enable_log_scouting: bool,
 }
 
@@ -103,6 +104,7 @@ impl ServiceBasedFrontend {
         min_records_for_invocation: u64,
         tenants_with_quantization_enabled: Vec<String>,
         tenants_with_maxscore_enabled: Vec<String>,
+        tenants_with_token_bitmap_fts_enabled: Vec<String>,
         enable_log_scouting: bool,
     ) -> Self {
         let meter = global::meter("chroma");
@@ -152,6 +154,7 @@ impl ServiceBasedFrontend {
             min_records_for_invocation,
             tenants_with_quantization_enabled,
             tenants_with_maxscore_enabled,
+            tenants_with_token_bitmap_fts_enabled,
             enable_log_scouting,
         }
     }
@@ -801,6 +804,14 @@ impl ServiceBasedFrontend {
             .any(|t| t == "*" || t == tenant_id)
     }
 
+    /// Check if TokenBitmap FTS index should be enabled for the given tenant.
+    /// Returns true if the list contains "*" (all tenants) or the exact tenant_id.
+    fn should_enable_token_bitmap_fts_for_tenant(&self, tenant_id: &str) -> bool {
+        self.tenants_with_token_bitmap_fts_enabled
+            .iter()
+            .any(|t| t == "*" || t == tenant_id)
+    }
+
     pub fn get_default_knn_index(&self) -> KnnIndex {
         self.default_knn_index
     }
@@ -1233,6 +1244,13 @@ impl ServiceBasedFrontend {
         if let Some(ref mut schema) = reconciled_schema {
             if self.should_enable_maxscore_for_tenant(&tenant_id) {
                 schema.set_sparse_algorithm(SparseIndexAlgorithm::MaxScore);
+            }
+        }
+
+        // Enable TokenBitmap FTS index for tenants in the config list
+        if let Some(ref mut schema) = reconciled_schema {
+            if self.should_enable_token_bitmap_fts_for_tenant(&tenant_id) {
+                schema.set_fts_algorithm(FtsAlgorithm::TokenBitmap);
             }
         }
 
@@ -2912,6 +2930,7 @@ impl Configurable<(FrontendConfig, System)> for ServiceBasedFrontend {
             config.min_records_for_invocation,
             config.tenants_with_quantization_enabled.clone(),
             config.tenants_with_maxscore_enabled.clone(),
+            config.tenants_with_token_bitmap_fts_enabled.clone(),
             config.enable_log_scouting,
         ))
     }
