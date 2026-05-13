@@ -608,8 +608,8 @@ impl CompactionContext {
     ) -> Result<AttachedFunctionOrchestratorResponse, AttachedFunctionOrchestratorError> {
         let collection_info = self.get_collection_info()?.clone();
         let attached_function_orchestrator = AttachedFunctionOrchestrator::new(
-            collection_info,
-            self.clone(),
+            collection_info.clone(),
+            self.clone_for_new_collection(collection_info)?,
             self.dispatcher.clone(),
             data_fetch_records,
             is_backfill,
@@ -976,13 +976,6 @@ impl CompactionContext {
             }
 
             results.push(compact_result);
-        }
-
-        // Skip registration if fn_consumer
-        if self.is_fn_consumer {
-            return Ok(CompactionResponse::Success {
-                job_id: collection_id.into(),
-            });
         }
 
         let _ =
