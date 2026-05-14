@@ -21,8 +21,8 @@ use chroma_system::{
     OrchestratorContext, PanicError, TaskError, TaskMessage, TaskResult,
 };
 use chroma_types::{
-    AttachedFunctionUuid, Chunk, CollectionAndSegments, CollectionUuid, JobId, LogRecord,
-    SegmentShard, SegmentShardError,
+    AttachedFunction, AttachedFunctionUuid, Chunk, CollectionAndSegments, CollectionUuid, JobId,
+    LogRecord, SegmentShard, SegmentShardError,
 };
 use thiserror::Error;
 use tokio::sync::oneshot::{error::RecvError, Sender};
@@ -62,6 +62,7 @@ pub struct FunctionContext {
     pub function_id: Uuid,
     pub updated_completion_offset: u64,
     pub is_async: bool,
+    pub attached_function: AttachedFunction,
 }
 
 #[derive(Debug)]
@@ -572,6 +573,7 @@ impl Handler<TaskResult<GetAttachedFunctionOutput, GetAttachedFunctionOperatorEr
                         function_id: attached_function.function_id,
                         updated_completion_offset: attached_function.completion_offset,
                         is_async: attached_function.is_async,
+                        attached_function: attached_function.clone(),
                     })
                     .is_err()
                 {
@@ -859,7 +861,7 @@ impl Handler<TaskResult<CollectionAndSegments, GetCollectionAndSegmentsError>>
 
         // Execute the attached function
         let operator = match ExecuteAttachedFunctionOperator::from_attached_function(
-            attached_function,
+            &attached_function.attached_function,
             self.output_context.log.clone(),
         ) {
             Ok(op) => Box::new(op),
